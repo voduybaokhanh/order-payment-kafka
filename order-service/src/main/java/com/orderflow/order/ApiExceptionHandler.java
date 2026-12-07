@@ -13,10 +13,4 @@ class ApiExceptionHandler {
     ProblemDetail notFound(OrderNotFoundException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
-
-    @ExceptionHandler(EventPublishException.class)
-    ProblemDetail brokerUnavailable() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                "Order could not be accepted right now, please retry");
-    }
 }

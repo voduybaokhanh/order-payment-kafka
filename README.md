@@ -13,10 +13,9 @@ sequenceDiagram
   participant K as Kafka
   participant P as Payment service
   B->>O: Place order
-  O->>O: Save order as pending
-  O->>K: Publish order created
-  K-->>O: Broker acknowledges
+  O->>O: Save order and outbox row in one transaction
   O-->>B: 201, order pending
+  O->>K: Relay publishes order created, marks row sent after the broker ack
   K->>P: Deliver order created
   P->>P: Find or create the order's payment
   P->>K: Publish payment result
@@ -26,6 +25,7 @@ sequenceDiagram
 ```
 
 Topics: `orders.created` and `payments.processed`, keyed by order id so one order is always handled in order.
+The outbox row is written with the order, so an order is accepted even while Kafka is down and its event is never lost. Delivery is at-least-once; the payment side dedupes per order.
 
 ## Order lifecycle
 
@@ -81,18 +81,20 @@ Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4
 
 | Module | Tests | What they prove |
 | --- | --- | --- |
-| `order-service` | 8 | validation, event published with the order id as key, payment result applied once, unknown order goes to the dead-letter topic |
+| `order-service` | 9 | validation, event published with the order id as key, outbox retries after a broker failure and sends exactly one event, payment result applied once, unknown order goes to the dead-letter topic |
 | `payment-service` | 6 | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message |
 | `web` | 10 | form validation, server errors shown safely, polling starts and stops, detail 404 |
 
 ## Measured (2026-12-07, local machine, one broker)
 
-- Place order to final status, 50 sequential orders: p50 49 ms, p95 74 ms, max 565 ms.
-- `payment-service` stopped, 20 orders placed: all 20 stay pending. After it restarts, all 20 reach PAID in 20.8 s (includes JVM start). 72 payments for 72 orders, none duplicated, dead-letter topic empty.
+- Place order to final status, 50 sequential orders: p50 109 ms, p95 212 ms, max 2009 ms (includes the 100 ms outbox poll).
+- `payment-service` stopped, 20 orders placed: all 20 stay pending. After it restarts, all 20 reach PAID in 26.4 s (includes JVM start).
+- Kafka stopped, 20 orders placed: all 20 get `201` and stay pending. After the broker restarts, all 20 reach PAID in 8.3 s.
+- Afterwards: no unsent outbox rows, one payment per order (167 payments for 167 distinct orders).
 
 ## Known limits
 
-- Order save and Kafka publish are a dual write: a crash between them can lose an event. A transactional outbox would fix it.
+- The outbox relay polls the database every 100 ms and only publishes `OrderCreated`; change data capture would replace polling at scale.
 - One Kafka broker, no authentication, simulated payment gateway.
 - No load test, coverage report, CI run or public deployment yet.
 
@@ -101,6 +103,6 @@ Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4
 | Folder | Role |
 | --- | --- |
 | `common` | event records, topic names, retry and dead-letter config |
-| `order-service` | REST API, orders in Postgres, consumes payment results |
+| `order-service` | REST API, orders and outbox in Postgres, relay to Kafka, consumes payment results |
 | `payment-service` | consumes new orders, decides payment, publishes the result |
 | `web` | React board (design notes in `DESIGN.md`) |
