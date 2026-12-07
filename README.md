@@ -73,9 +73,12 @@ Amounts above 10000 are declined by the simulated payment gateway. All data is s
 ## Tests
 
 ```bash
-mvn test                 # JDK 21 + Docker; Testcontainers starts real Postgres and Kafka
+scripts/mvn-docker.sh clean test   # only Docker needed: Maven and JDK 21 run in a container
+mvn test                           # or locally with JDK 21, Maven and Docker
 cd web && npm ci && npm test
 ```
+
+Testcontainers starts real Postgres and Kafka for the Java tests.
 
 Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4.1, so the root `pom.xml` pins Testcontainers 1.21.4.
 
