@@ -82,11 +82,11 @@ Testcontainers starts real Postgres and Kafka for the Java tests.
 
 Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4.1, so the root `pom.xml` pins Testcontainers 1.21.4.
 
-| Module | Tests | What they prove |
-| --- | --- | --- |
-| `order-service` | 9 | validation, event published with the order id as key, outbox retries after a broker failure and sends exactly one event, payment result applied once, unknown order goes to the dead-letter topic |
-| `payment-service` | 6 | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message |
-| `web` | 10 | form validation, server errors shown safely, polling starts and stops, detail 404 |
+| Module            | Tests | What they prove                                                                                                                                                                                   |
+| ----------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `order-service`   | 9     | validation, event published with the order id as key, outbox retries after a broker failure and sends exactly one event, payment result applied once, unknown order goes to the dead-letter topic |
+| `payment-service` | 6     | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message                                                        |
+| `web`             | 10    | form validation, server errors shown safely, polling starts and stops, detail 404                                                                                                                 |
 
 ## Measured (2026-12-07, local machine, one broker)
 
@@ -103,9 +103,9 @@ Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4
 
 ## Layout
 
-| Folder | Role |
-| --- | --- |
-| `common` | event records, topic names, retry and dead-letter config |
-| `order-service` | REST API, orders and outbox in Postgres, relay to Kafka, consumes payment results |
-| `payment-service` | consumes new orders, decides payment, publishes the result |
-| `web` | React board (design notes in `DESIGN.md`) |
+| Folder            | Role                                                                              |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `common`          | event records, topic names, retry and dead-letter config                          |
+| `order-service`   | REST API, orders and outbox in Postgres, relay to Kafka, consumes payment results |
+| `payment-service` | consumes new orders, decides payment, publishes the result                        |
+| `web`             | React board (design notes in `DESIGN.md`)                                         |
