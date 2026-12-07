@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -29,15 +30,13 @@ import com.orderflow.common.events.Topics;
 @AutoConfiguration(after = KafkaAutoConfiguration.class)
 public class KafkaReliabilityAutoConfiguration {
 
-    private static final String DLT_SUFFIX = ".DLT";
-
     @Bean
     KafkaAdmin.NewTopics orderflowTopics(@Value("${orderflow.kafka.partitions:3}") int partitions) {
         return new KafkaAdmin.NewTopics(
                 topic(Topics.ORDERS_CREATED, partitions),
-                topic(Topics.ORDERS_CREATED + DLT_SUFFIX, partitions),
+                topic(Topics.dlt(Topics.ORDERS_CREATED), partitions),
                 topic(Topics.PAYMENTS_PROCESSED, partitions),
-                topic(Topics.PAYMENTS_PROCESSED + DLT_SUFFIX, partitions));
+                topic(Topics.dlt(Topics.PAYMENTS_PROCESSED), partitions));
     }
 
     @Bean
@@ -59,7 +58,10 @@ public class KafkaReliabilityAutoConfiguration {
 
         var backOff = new ExponentialBackOff(initialIntervalMs, 2.0);
         backOff.setMaxAttempts(maxRetries);
-        return new DefaultErrorHandler(new DeadLetterPublishingRecoverer(templates), backOff);
+        return new DefaultErrorHandler(new DeadLetterPublishingRecoverer(templates,
+                // Spring Kafka's default name is "<topic>-dlt" and keeps the source partition; use our own
+                // name and let the producer pick the partition so DLT partition count never has to match.
+                (record, ex) -> new TopicPartition(Topics.dlt(record.topic()), -1)), backOff);
     }
 
     private static org.apache.kafka.clients.admin.NewTopic topic(String name, int partitions) {
