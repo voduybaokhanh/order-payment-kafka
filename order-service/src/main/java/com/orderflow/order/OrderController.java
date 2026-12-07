@@ -2,6 +2,7 @@ package com.orderflow.order;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,6 +36,11 @@ class OrderController {
     @ResponseStatus(HttpStatus.CREATED)
     OrderResponse create(@Valid @RequestBody CreateOrderRequest request) {
         return OrderResponse.from(service.create(request.customerId(), request.amount()));
+    }
+
+    @GetMapping
+    List<OrderResponse> list(@RequestParam(required = false) String customerId) {
+        return service.list(customerId).stream().map(OrderResponse::from).toList();
     }
 
     @GetMapping("/{id}")

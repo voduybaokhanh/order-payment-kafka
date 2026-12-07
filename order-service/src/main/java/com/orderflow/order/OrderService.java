@@ -3,6 +3,7 @@ package com.orderflow.order;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.orderflow.common.events.OrderCreated;
+import com.orderflow.common.events.PaymentProcessed;
 import com.orderflow.common.events.Topics;
 
 @Service
@@ -61,5 +63,30 @@ class OrderService {
     @Transactional(readOnly = true)
     Order get(UUID orderId) {
         return orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+    }
+
+    @Transactional(readOnly = true)
+    List<Order> list(String customerId) {
+        return customerId == null || customerId.isBlank()
+                ? orders.findTop50ByOrderByCreatedAtDesc()
+                : orders.findTop50ByCustomerIdOrderByCreatedAtDesc(customerId);
+    }
+
+    /**
+     * Applies a payment result. Idempotent: only a PENDING order transitions, so a redelivered or
+     * conflicting event never overwrites a final state.
+     */
+    @Transactional
+    void applyPayment(PaymentProcessed event) {
+        Order order = get(event.orderId());
+        OrderStatus target = event.status() == PaymentProcessed.Status.PAID
+                ? OrderStatus.PAID : OrderStatus.PAYMENT_FAILED;
+        if (order.getStatus() != OrderStatus.PENDING) {
+            log.info("order.payment.ignored orderId={} current={} incoming={} eventId={}",
+                    order.getId(), order.getStatus(), target, event.eventId());
+            return;
+        }
+        order.setStatus(target);
+        log.info("order.payment.applied orderId={} status={} eventId={}", order.getId(), target, event.eventId());
     }
 }
