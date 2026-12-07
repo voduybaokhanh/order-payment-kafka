@@ -1,0 +1,92 @@
+# docker compose up --build   ->  web on :4200, order API on :8081
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-spring-env: &spring-env
+  DB_USER: orderflow
+  DB_PASSWORD: ${DB_PASSWORD:?copy .env.example to .env and set DB_PASSWORD}
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+
+services:
+  postgres:
+    image: postgres:17.2-alpine
+    environment:
+      POSTGRES_USER: orderflow
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?copy .env.example to .env and set DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data          # persistent data of both databases
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderflow -d postgres"]
+      interval: 30s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+      start_interval: 2s
+    logging: *logging
+
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+      start_interval: 3s
+    logging: *logging
+
+  order-service:
+    build:
+      context: .
+      args:
+        SERVICE: order-service
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:postgresql://postgres:5432/orders
+    ports:
+      - "8081:8080"                              # REST API (also reachable through web at /api)
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    logging: *logging
+
+  payment-service:
+    build:
+      context: .
+      args:
+        SERVICE: payment-service
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:postgresql://postgres:5432/payments
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    logging: *logging
+
+  web:
+    build: ./web
+    ports:
+      - "4200:8080"                              # SPA; nginx proxies /api to order-service
+    depends_on:
+      order-service: { condition: service_healthy }
+    logging: *logging
+
+volumes:
+  pgdata:
