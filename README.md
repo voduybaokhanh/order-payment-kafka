@@ -58,6 +58,25 @@ flowchart TD
 
 The retry and dead-letter policy lives once in `common` and both services use it. A duplicate message finds the stored payment and republishes its result instead of charging twice.
 
+## Receipts on S3 and SQS
+
+```mermaid
+sequenceDiagram
+  participant P as Payment service
+  participant S as S3 bucket orderflow-receipts
+  participant Q as SQS queue receipt-ready
+  participant O as Order service
+  P->>P: Save the payment
+  P->>S: Put receipts/{order id}.json
+  P->>Q: Send receipt ready (order id, receipt key)
+  Q->>O: Deliver receipt ready
+  O->>O: Save the receipt key on the order, then delete the message
+  Note over Q,O: A message that fails 3 times moves to receipt-ready-dlq
+```
+
+Kafka still carries orders and payment results. The S3 key is built from the order id, so a redelivered event rewrites the same object. SQS delivers at least once, so the order side accepts the same receipt twice.
+The AWS SDK reads `AWS_ENDPOINT_URL`; unset it and the same code talks to real AWS. Here it points at [AWS Emulator](https://github.com/aws/aws-emulator), which is for build and test only. Nothing is deployed on AWS.
+
 ## Run it
 
 ```bash
@@ -66,7 +85,8 @@ docker compose up --build
 ```
 
 - Web: http://localhost:4200 (nginx serves the SPA and proxies `/api` to the order service)
-- Order API: http://localhost:8081 (`POST /orders`, `GET /orders`, `GET /orders/{id}`)
+- Order API: http://localhost:8081 (`POST /orders`, `GET /orders`, `GET /orders/{id}`); each order has `receiptKey`, `null` until the receipt arrives, then `receipts/{order id}.json`
+- AWS Emulator: 127.0.0.1:9297. The first build downloads its package from AWS, and the Dockerfile is x86_64 only (see the comment in `docker/aws-emulator/Dockerfile` for arm64).
 
 Amounts above 10000 are declined by the simulated payment gateway. All data is synthetic.
 
@@ -78,17 +98,17 @@ mvn test                           # or locally with JDK 21, Maven and Docker
 cd web && npm ci && npm test
 ```
 
-Testcontainers starts real Postgres and Kafka for the Java tests.
+Testcontainers starts real Postgres, Kafka and AWS Emulator for the Java tests (the emulator image is built from `docker/aws-emulator/Dockerfile`).
 
 Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4.1, so the root `pom.xml` pins Testcontainers 1.21.4.
 
 | Module            | Tests | What they prove                                                                                                                                                                                   |
 | ----------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `order-service`   | 9     | validation, event published with the order id as key, outbox retries after a broker failure and sends exactly one event, payment result applied once, unknown order goes to the dead-letter topic |
-| `payment-service` | 6     | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message                                                        |
+| `order-service`   | 13    | validation, event published with the order id as key, outbox retries after a broker failure and sends exactly one event, payment result applied once, unknown order goes to the dead-letter topic; receipt key saved and returned, duplicate receipt harmless, unknown order and malformed message reach `receipt-ready-dlq` |
+| `payment-service` | 10    | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message; receipt written to S3 and announced on SQS, S3 failure keeps the payment and dead-letters the event |
 | `web`             | 10    | form validation, server errors shown safely, polling starts and stops, detail 404                                                                                                                 |
 
-## Measured (2026-12-07, local machine, one broker)
+## Measured (2026-12-07, local machine, one broker, before the S3 and SQS step)
 
 - Place order to final status, 50 sequential orders: p50 109 ms, p95 212 ms, max 2009 ms (includes the 100 ms outbox poll).
 - `payment-service` stopped, 20 orders placed: all 20 stay pending. After it restarts, all 20 reach PAID in 26.4 s (includes JVM start).
@@ -99,13 +119,16 @@ Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4
 
 - The outbox relay polls the database every 100 ms and only publishes `OrderCreated`; change data capture would replace polling at scale.
 - One Kafka broker, no authentication, simulated payment gateway.
+- S3 and SQS run only against AWS Emulator, never against real AWS. The emulator uses a self-signed certificate, so compose gives the services its truststore.
+- The web board does not show receipts; `receiptKey` is only in the API. No SQS-failure test yet.
 - No load test, coverage report, CI run or public deployment yet.
 
 ## Layout
 
 | Folder            | Role                                                                              |
 | ----------------- | --------------------------------------------------------------------------------- |
-| `common`          | event records, topic names, retry and dead-letter config                          |
-| `order-service`   | REST API, orders and outbox in Postgres, relay to Kafka, consumes payment results |
-| `payment-service` | consumes new orders, decides payment, publishes the result                        |
+| `common`          | event records, topic names, retry and dead-letter config, S3 and SQS clients      |
+| `order-service`   | REST API, orders and outbox in Postgres, relay to Kafka, consumes payment results and receipts |
+| `payment-service` | consumes new orders, decides payment, publishes the result, writes the receipt    |
+| `docker`          | AWS Emulator image                                                                |
 | `web`             | React board (design notes in `DESIGN.md`)                                         |
