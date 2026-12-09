@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.Message;
+import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 
 // Same @Import as PaymentFlowTest so Spring reuses its context (one Postgres, Kafka and emulator for both classes).
 @SpringBootTest
@@ -94,6 +96,31 @@ class ReceiptArchiveTest {
                     .isEqualTo("PAID");
         } finally {
             s3.createBucket(b -> b.bucket(aws.receiptsBucket()));
+        }
+    }
+
+    @Test
+    void shouldDeadLetterEventAndKeepPaymentWhenSqsSendFails() throws Exception {
+        // Deleting the queue makes SendMessage fail with QueueDoesNotExist after S3 PutObject succeeded.
+        String queueUrl = sqs.getQueueUrl(r -> r.queueName(aws.receiptQueue())).queueUrl();
+        sqs.deleteQueue(r -> r.queueUrl(queueUrl));
+        try {
+            var event = send("90.00");
+
+            await().atMost(WAIT).untilAsserted(() -> assertThat(
+                    KafkaTestReader.readAll(kafka.getBootstrapServers(), Topics.dlt(Topics.ORDERS_CREATED), Duration.ofSeconds(1))
+                            .stream().filter(r -> event.orderId().toString().equals(r.key())).toList()).hasSize(1));
+            assertThat(receipt(event.orderId())).isNotNull(); // S3 step succeeded before SQS failed
+            assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Integer.class, event.orderId()))
+                    .isEqualTo(1);
+        } finally {
+            // Same shape as ReceiptResourcesInitializer, so later tests still see the redrive policy.
+            String dlqUrl = sqs.getQueueUrl(r -> r.queueName(AwsProperties.dlq(aws.receiptQueue()))).queueUrl();
+            String dlqArn = sqs.getQueueAttributes(q -> q.queueUrl(dlqUrl).attributeNames(QueueAttributeName.QUEUE_ARN))
+                    .attributes().get(QueueAttributeName.QUEUE_ARN);
+            String redrive = "{\"deadLetterTargetArn\":\"" + dlqArn + "\",\"maxReceiveCount\":\""
+                    + AwsProperties.MAX_RECEIVE_COUNT + "\"}";
+            sqs.createQueue(q -> q.queueName(aws.receiptQueue()).attributes(Map.of(QueueAttributeName.REDRIVE_POLICY, redrive)));
         }
     }
 
