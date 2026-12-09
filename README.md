@@ -105,7 +105,7 @@ Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4
 | Module            | Tests | What they prove                                                                                                                                                                                   |
 | ----------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `order-service`   | 13    | validation, event published with the order id as key, outbox retries after a broker failure and sends exactly one event, payment result applied once, unknown order goes to the dead-letter topic; receipt key saved and returned, duplicate receipt harmless, unknown order and malformed message reach `receipt-ready-dlq` |
-| `payment-service` | 10    | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message; receipt written to S3 and announced on SQS, S3 failure keeps the payment and dead-letters the event |
+| `payment-service` | 11    | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message; receipt written to S3 and announced on SQS, S3 or SQS failure keeps the payment and dead-letters the event |
 | `web`             | 10    | form validation, server errors shown safely, polling starts and stops, detail 404                                                                                                                 |
 
 ## Measured (2026-12-07, local machine, one broker, before the S3 and SQS step)
@@ -120,7 +120,7 @@ Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4
 - The outbox relay polls the database every 100 ms and only publishes `OrderCreated`; change data capture would replace polling at scale.
 - One Kafka broker, no authentication, simulated payment gateway.
 - S3 and SQS run only against AWS Emulator, never against real AWS. The emulator uses a self-signed certificate, so compose gives the services its truststore.
-- The web board does not show receipts; `receiptKey` is only in the API. No SQS-failure test yet.
+- The web board does not show receipts; `receiptKey` is only in the API.
 - No load test, coverage report, CI run or public deployment yet.
 
 ## Layout
