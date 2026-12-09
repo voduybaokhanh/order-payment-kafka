@@ -102,11 +102,11 @@ Testcontainers starts real Postgres, Kafka and AWS Emulator for the Java tests (
 
 Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4.1, so the root `pom.xml` pins Testcontainers 1.21.4.
 
-| Module            | Tests | What they prove                                                                                                                                                                                   |
-| ----------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Module            | Tests | What they prove                                                                                                                                                                                                                                                                                                              |
+| ----------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `order-service`   | 13    | validation, event published with the order id as key, outbox retries after a broker failure and sends exactly one event, payment result applied once, unknown order goes to the dead-letter topic; receipt key saved and returned, duplicate receipt harmless, unknown order and malformed message reach `receipt-ready-dlq` |
-| `payment-service` | 11    | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message; receipt written to S3 and announced on SQS, S3 or SQS failure keeps the payment and dead-letters the event |
-| `web`             | 10    | form validation, server errors shown safely, polling starts and stops, detail 404                                                                                                                 |
+| `payment-service` | 11    | paid and declined paths, duplicate message makes one payment, retry after transient failure, dead-letter after retries, unreadable message; receipt written to S3 and announced on SQS, S3 or SQS failure keeps the payment and dead-letters the event                                                                       |
+| `web`             | 10    | form validation, server errors shown safely, polling starts and stops, detail 404                                                                                                                                                                                                                                            |
 
 ## Measured (2026-12-07, local machine, one broker, before the S3 and SQS step)
 
@@ -125,10 +125,10 @@ Docker Engine 29 rejects the Testcontainers version bundled with Spring Boot 3.4
 
 ## Layout
 
-| Folder            | Role                                                                              |
-| ----------------- | --------------------------------------------------------------------------------- |
-| `common`          | event records, topic names, retry and dead-letter config, S3 and SQS clients      |
+| Folder            | Role                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `common`          | event records, topic names, retry and dead-letter config, S3 and SQS clients                   |
 | `order-service`   | REST API, orders and outbox in Postgres, relay to Kafka, consumes payment results and receipts |
-| `payment-service` | consumes new orders, decides payment, publishes the result, writes the receipt    |
-| `docker`          | AWS Emulator image                                                                |
-| `web`             | React board (design notes in `DESIGN.md`)                                         |
+| `payment-service` | consumes new orders, decides payment, publishes the result, writes the receipt                 |
+| `docker`          | AWS Emulator image                                                                             |
+| `web`             | React board (design notes in `DESIGN.md`)                                                      |
