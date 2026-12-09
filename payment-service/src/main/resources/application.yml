@@ -16,6 +16,11 @@ spring:
     consumer:
       group-id: payment-service
 
+orderflow:
+  aws:
+    # Create bucket, queue and DLQ at startup (idempotent); set false when infrastructure is managed elsewhere.
+    provision-resources: ${AWS_PROVISION_RESOURCES:true}
+
 management:
   endpoints:
     web:

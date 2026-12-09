@@ -14,14 +14,17 @@ class OrderCreatedListener {
     private static final Logger log = LoggerFactory.getLogger(OrderCreatedListener.class);
 
     private final PaymentService payments;
+    private final ReceiptArchiver receipts;
 
-    OrderCreatedListener(PaymentService payments) {
+    OrderCreatedListener(PaymentService payments, ReceiptArchiver receipts) {
         this.payments = payments;
+        this.receipts = receipts;
     }
 
     @KafkaListener(topics = Topics.ORDERS_CREATED)
     void onOrderCreated(OrderCreated event) {
         log.info("order.created.received orderId={} amount={}", event.orderId(), event.amount());
-        payments.process(event);
+        // Runs after process() has committed, so an S3/SQS failure retries the record (then DLT) without losing the payment.
+        receipts.archive(payments.process(event));
     }
 }

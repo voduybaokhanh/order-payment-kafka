@@ -41,7 +41,7 @@ class PaymentService {
      * shortcut: dual write (DB commit after Kafka ack can still fail; redelivery re-publishes), upgrade to an outbox.
      */
     @Transactional
-    void process(OrderCreated order) {
+    Payment process(OrderCreated order) {
         Payment payment = payments.findByOrderId(order.orderId()).orElse(null);
         if (payment == null) {
             var decision = gateway.decide(order.orderId(), order.amount());
@@ -55,6 +55,7 @@ class PaymentService {
             log.info("payment.duplicate orderId={} status={}", order.orderId(), payment.getStatus());
         }
         publish(payment);
+        return payment;
     }
 
     private void publish(Payment payment) {
