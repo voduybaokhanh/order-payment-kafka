@@ -11,7 +11,7 @@
   </parent>
 
   <artifactId>common</artifactId>
-  <description>Event contract + Kafka retry/DLT config shared by both services</description>
+  <description>Event contract + Kafka retry/DLT config + AWS S3/SQS clients shared by both services</description>
 
   <dependencies>
     <dependency>
@@ -29,6 +29,14 @@
     <dependency>
       <groupId>com.fasterxml.jackson.datatype</groupId>
       <artifactId>jackson-datatype-jsr310</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>sqs</artifactId>
     </dependency>
   </dependencies>
 </project>
