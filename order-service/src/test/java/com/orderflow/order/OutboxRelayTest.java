@@ -44,7 +44,7 @@ class OutboxRelayTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void brokerLỗiLầnĐầuĐơnVẫnNhậnVàSựKiệnĐượcGửiĐúngMộtLầnSauKhiThửLại() throws Exception {
+    void orderIsAcceptedAndEventSentExactlyOnceWhenBrokerFailsFirstAttempt() throws Exception {
         // The broker boundary is faked: the first send fails, the retry goes to the real broker.
         doThrow(new KafkaException("broker unavailable")).doCallRealMethod()
                 .when(template).send(eq(Topics.ORDERS_CREATED), anyString(), any());

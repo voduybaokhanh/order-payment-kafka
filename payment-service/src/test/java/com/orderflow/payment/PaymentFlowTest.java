@@ -68,7 +68,7 @@ class PaymentFlowTest {
     @Autowired FlakyGateway gateway;
 
     @Test
-    void đơnHợpLệĐượcThanhToánPaidVàPublishKếtQuả() throws Exception {
+    void validOrderIsPaidAndResultIsPublished() throws Exception {
         UUID orderId = send("100.00");
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(statusOf(orderId)).isEqualTo("PAID"));
@@ -81,7 +81,7 @@ class PaymentFlowTest {
     }
 
     @Test
-    void sốTiềnVượtGiớiHạnBịDeclinedKèmLýDo() throws Exception {
+    void amountOverLimitIsDeclinedWithReason() throws Exception {
         UUID orderId = send("10000.01");
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(statusOf(orderId)).isEqualTo("DECLINED"));
@@ -93,7 +93,7 @@ class PaymentFlowTest {
     }
 
     @Test
-    void cùngOrderCreatedGiaoHaiLầnChỉTạoMộtPaymentVàKếtQuảNhấtQuán() throws Exception {
+    void orderCreatedDeliveredTwiceCreatesOnePaymentAndConsistentResult() throws Exception {
         var event = event("50.00");
         kafkaTemplate.send(Topics.ORDERS_CREATED, event.orderId().toString(), event).get();
         kafkaTemplate.send(Topics.ORDERS_CREATED, event.orderId().toString(), event).get();
@@ -108,7 +108,7 @@ class PaymentFlowTest {
     }
 
     @Test
-    void gatewayLỗiHaiLầnRồiThànhCôngVẫnChỉMộtPaymentPaidNhờRetry() throws Exception {
+    void gatewayFailingTwiceThenSucceedingYieldsOnePaidPaymentViaRetry() throws Exception {
         var event = event("70.00");
         gateway.failuresLeft.put(event.orderId(), 2);
         kafkaTemplate.send(Topics.ORDERS_CREATED, event.orderId().toString(), event).get();
@@ -120,7 +120,7 @@ class PaymentFlowTest {
     }
 
     @Test
-    void gatewayLuônLỗiThìRecordVàoDltSauRetryVàKhôngCóPayment() throws Exception {
+    void gatewayAlwaysFailingSendsRecordToDltAfterRetriesAndCreatesNoPayment() throws Exception {
         var event = event("80.00");
         gateway.failuresLeft.put(event.orderId(), Integer.MAX_VALUE);
         kafkaTemplate.send(Topics.ORDERS_CREATED, event.orderId().toString(), event).get();
@@ -135,7 +135,7 @@ class PaymentFlowTest {
     }
 
     @Test
-    void bytesKhôngPhảiJsonVàoDltNguyênBảnVàListenerVẫnXửLýEventSau() throws Exception {
+    void nonJsonBytesGoToDltVerbatimAndListenerStillHandlesNextEvent() throws Exception {
         String poison = "not-json-" + UUID.randomUUID();
         var props = Map.<String, Object>of(
                 ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers(),

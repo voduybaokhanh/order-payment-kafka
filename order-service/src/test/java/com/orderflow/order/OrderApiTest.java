@@ -32,7 +32,7 @@ class OrderApiTest {
     @Autowired ObjectMapper mapper;
 
     @Test
-    void tạoĐơnLưuPendingVàPublishOrderCreatedKeyTheoOrderId() throws Exception {
+    void createOrderStoresPendingAndPublishesOrderCreatedKeyedByOrderId() throws Exception {
         String body = mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"customerId\":\"c-1\",\"amount\":120.50}"))
                 .andExpect(status().isCreated())
@@ -56,7 +56,7 @@ class OrderApiTest {
     }
 
     @Test
-    void inputSaiTrả400VàKhôngPublishEvent() throws Exception {
+    void invalidInputReturns400AndPublishesNoEvent() throws Exception {
         for (String bad : new String[] {
                 "{\"customerId\":\"\",\"amount\":10}",
                 "{\"customerId\":\"c-1\",\"amount\":0}",
@@ -71,7 +71,7 @@ class OrderApiTest {
     }
 
     @Test
-    void đơnKhôngTồnTạiTrả404ProblemDetail() throws Exception {
+    void unknownOrderReturns404ProblemDetail() throws Exception {
         mvc.perform(get("/orders/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").exists());

@@ -36,21 +36,21 @@ class OrderPaymentFlowTest {
     @Autowired ObjectMapper mapper;
 
     @Test
-    void kếtQuảPaidChuyểnĐơnPendingThànhPaid() throws Exception {
+    void paidResultMovesPendingOrderToPaid() throws Exception {
         UUID id = createOrder("c-paid", "50.00");
         sendPayment(id, Status.PAID);
         awaitStatus(id, "PAID");
     }
 
     @Test
-    void kếtQuảDeclinedChuyểnĐơnThànhPaymentFailed() throws Exception {
+    void declinedResultMovesOrderToPaymentFailed() throws Exception {
         UUID id = createOrder("c-declined", "99999.00");
         sendPayment(id, Status.DECLINED);
         awaitStatus(id, "PAYMENT_FAILED");
     }
 
     @Test
-    void sựKiệnGiaoTrùngHoặcMâuThuẫnKhôngGhiĐèTrạngTháiCuối() throws Exception {
+    void duplicateOrConflictingEventDoesNotOverwriteFinalStatus() throws Exception {
         UUID id = createOrder("c-dup", "10.00");
         sendPayment(id, Status.PAID);
         awaitStatus(id, "PAID");
@@ -66,7 +66,7 @@ class OrderPaymentFlowTest {
     }
 
     @Test
-    void kếtQuảChoĐơnKhôngTồnTạiSauKhiRetryHếtThìVàoDlt() {
+    void resultForUnknownOrderGoesToDltAfterRetriesExhausted() {
         UUID ghost = UUID.randomUUID();
         sendPayment(ghost, Status.PAID);
 
@@ -76,7 +76,7 @@ class OrderPaymentFlowTest {
     }
 
     @Test
-    void danhSáchĐơnMớiNhấtTrướcVàLọcTheoCustomerId() throws Exception {
+    void orderListIsNewestFirstAndFiltersByCustomerId() throws Exception {
         String customer = "c-list-" + UUID.randomUUID();
         UUID first = createOrder(customer, "1.00");
         UUID second = createOrder(customer, "2.00");

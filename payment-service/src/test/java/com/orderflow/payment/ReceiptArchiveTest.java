@@ -50,7 +50,7 @@ class ReceiptArchiveTest {
     @Autowired AwsProperties aws;
 
     @Test
-    void paymentPaidGhiReceiptLênS3VàGửiSqsMessage() throws Exception {
+    void paidPaymentWritesReceiptToS3AndSendsSqsMessage() throws Exception {
         var event = send("100.00");
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(receipt(event.orderId())).isNotNull());
@@ -65,7 +65,7 @@ class ReceiptArchiveTest {
     }
 
     @Test
-    void eventGiaoHaiLầnGhiĐèCùngKeyVớiNộiDungGiốngHệt() throws Exception {
+    void eventDeliveredTwiceOverwritesSameKeyWithIdenticalContent() throws Exception {
         var event = event("50.00");
         kafkaTemplate.send(Topics.ORDERS_CREATED, event.orderId().toString(), event).get();
         await().atMost(WAIT).untilAsserted(() -> assertThat(receipt(event.orderId())).isNotNull());
@@ -81,7 +81,7 @@ class ReceiptArchiveTest {
     }
 
     @Test
-    void s3LỗiThìRecordVàoDltNhưngPaymentVẫnĐượcLưu() throws Exception {
+    void s3FailureSendsRecordToDltButPaymentIsStillSaved() throws Exception {
         // Dropping the bucket makes PutObject fail with NoSuchBucket, standing in for an S3 outage.
         s3.listObjectsV2(r -> r.bucket(aws.receiptsBucket())).contents()
                 .forEach(o -> s3.deleteObject(r -> r.bucket(aws.receiptsBucket()).key(o.key())));
@@ -125,7 +125,7 @@ class ReceiptArchiveTest {
     }
 
     @Test
-    void messageNhậnQuáMaxReceiveCountSangDlq() {
+    void messageReceivedBeyondMaxReceiveCountMovesToDlq() {
         String queueUrl = sqs.getQueueUrl(r -> r.queueName(aws.receiptQueue())).queueUrl();
         String dlqUrl = sqs.getQueueUrl(r -> r.queueName(AwsProperties.dlq(aws.receiptQueue()))).queueUrl();
         String body = "poison-" + UUID.randomUUID();
