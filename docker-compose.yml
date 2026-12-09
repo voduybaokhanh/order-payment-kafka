@@ -11,6 +11,27 @@ x-spring-env: &spring-env
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
   LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
 
+# The emulator cert is only valid for 127.0.0.1/localhost, so each service reaches it through an
+# aws-proxy-* sidecar sharing its network namespace. Java ignores AWS_CA_BUNDLE: use the truststore.
+x-aws-env: &aws-env
+  AWS_ENDPOINT_URL: https://127.0.0.1:9297
+  AWS_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-emulator} # auth is off, any value works
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-emulator}
+  RECEIPTS_BUCKET: ${RECEIPTS_BUCKET:-orderflow-receipts}
+  RECEIPT_QUEUE: ${RECEIPT_QUEUE:-receipt-ready}
+  JAVA_TOOL_OPTIONS: >-
+    -Djavax.net.ssl.trustStore=/certs/truststore.p12
+    -Djavax.net.ssl.trustStoreType=PKCS12
+    -Djavax.net.ssl.trustStorePassword=changeit
+
+x-aws-proxy: &aws-proxy
+  image: alpine/socat:1.8.0.0
+  command: TCP-LISTEN:9297,fork,reuseaddr TCP:aws-emulator:9297
+  mem_limit: 32m
+  restart: unless-stopped
+  logging: *logging
+
 services:
   postgres:
     image: postgres:17.2-alpine
@@ -56,20 +77,65 @@ services:
       start_interval: 3s
     logging: *logging
 
+  aws-emulator:
+    build: docker/aws-emulator
+    command: ["-p", "9297", "-a", "off"] # -a off: no SigV4, local dev only
+    ports:
+      - "127.0.0.1:9297:9297" # never publish on 0.0.0.0: unauthenticated
+    volumes:
+      - emuhome:/home/emulator # CA + truststore are generated here on each start
+    mem_limit: 2g
+    memswap_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "https://127.0.0.1:9297/__admin/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+      start_interval: 2s
+    logging: *logging
+
+  aws-emulator-init:
+    image: amazon/aws-cli:2.22.35
+    entrypoint: ["/bin/sh", "/init.sh"]
+    network_mode: "service:aws-emulator"
+    environment:
+      RECEIPTS_BUCKET: ${RECEIPTS_BUCKET:-orderflow-receipts}
+      RECEIPT_QUEUE: ${RECEIPT_QUEUE:-receipt-ready}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-emulator}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-emulator}
+    volumes:
+      - ./scripts/aws-emulator-init.sh:/init.sh:ro
+      - emuhome:/emu-home:ro
+      - emucerts:/certs
+    depends_on:
+      aws-emulator: { condition: service_healthy }
+    restart: "no"
+    logging: *logging
+
   order-service:
     build:
       context: .
       args:
         SERVICE: order-service
     environment:
-      <<: *spring-env
+      <<: [*spring-env, *aws-env]
       DB_URL: jdbc:postgresql://postgres:5432/orders
     ports:
       - "8081:8080" # REST API (also reachable through web at /api)
     depends_on:
       postgres: { condition: service_healthy }
       kafka: { condition: service_healthy }
+      aws-emulator: { condition: service_healthy }
+      aws-emulator-init: { condition: service_completed_successfully }
+    volumes:
+      - emucerts:/certs:ro
     logging: *logging
+
+  aws-proxy-order:
+    <<: *aws-proxy
+    network_mode: "service:order-service"
+    depends_on: [order-service]
 
   payment-service:
     build:
@@ -77,12 +143,21 @@ services:
       args:
         SERVICE: payment-service
     environment:
-      <<: *spring-env
+      <<: [*spring-env, *aws-env]
       DB_URL: jdbc:postgresql://postgres:5432/payments
     depends_on:
       postgres: { condition: service_healthy }
       kafka: { condition: service_healthy }
+      aws-emulator: { condition: service_healthy }
+      aws-emulator-init: { condition: service_completed_successfully }
+    volumes:
+      - emucerts:/certs:ro
     logging: *logging
+
+  aws-proxy-payment:
+    <<: *aws-proxy
+    network_mode: "service:payment-service"
+    depends_on: [payment-service]
 
   web:
     build: ./web
@@ -94,3 +169,5 @@ services:
 
 volumes:
   pgdata:
+  emuhome: # emulator HOME (regenerated CA/truststore)
+  emucerts: # truststore copy readable by the Java services
