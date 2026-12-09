@@ -31,6 +31,10 @@ class Order {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** S3 key of the receipt; null until payment-service reports it via SQS. */
+    @Column(name = "receipt_key")
+    private String receiptKey;
+
     protected Order() {
     }
 
@@ -47,6 +51,8 @@ class Order {
     BigDecimal getAmount() { return amount; }
     OrderStatus getStatus() { return status; }
     Instant getCreatedAt() { return createdAt; }
+    String getReceiptKey() { return receiptKey; }
 
     void setStatus(OrderStatus status) { this.status = status; }
+    void setReceiptKey(String receiptKey) { this.receiptKey = receiptKey; }
 }

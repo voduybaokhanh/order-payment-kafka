@@ -19,6 +19,17 @@ spring:
     problemdetails:
       enabled: true
 
+orderflow:
+  aws:
+    # Create bucket, queue and DLQ at startup (idempotent); set false when infrastructure is managed elsewhere.
+    provision-resources: ${AWS_PROVISION_RESOURCES:true}
+    receipt-consumer:
+      enabled: ${RECEIPT_CONSUMER_ENABLED:true}
+      # SQS long-poll duration; 20 is the SQS maximum.
+      wait-time-seconds: ${RECEIPT_POLL_WAIT_SECONDS:20}
+      # Time a received message stays hidden before SQS redelivers it (a failed message is retried after this).
+      visibility-timeout-seconds: ${RECEIPT_VISIBILITY_TIMEOUT_SECONDS:30}
+
 management:
   endpoints:
     web:

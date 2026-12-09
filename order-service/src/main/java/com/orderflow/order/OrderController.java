@@ -53,10 +53,12 @@ class OrderController {
             @NotNull @DecimalMin("0.01") @Digits(integer = 10, fraction = 2) BigDecimal amount) {
     }
 
-    record OrderResponse(UUID id, String customerId, BigDecimal amount, OrderStatus status, Instant createdAt) {
+    record OrderResponse(UUID id, String customerId, BigDecimal amount, OrderStatus status, Instant createdAt,
+            String receiptKey) {
 
         static OrderResponse from(Order o) {
-            return new OrderResponse(o.getId(), o.getCustomerId(), o.getAmount(), o.getStatus(), o.getCreatedAt());
+            return new OrderResponse(o.getId(), o.getCustomerId(), o.getAmount(), o.getStatus(), o.getCreatedAt(),
+                    o.getReceiptKey());
         }
     }
 }

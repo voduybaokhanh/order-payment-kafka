@@ -15,6 +15,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.orderflow.common.events.OrderCreated;
 import com.orderflow.common.events.PaymentProcessed;
+import com.orderflow.common.events.ReceiptReady;
 import com.orderflow.common.events.Topics;
 
 @Service
@@ -86,5 +87,25 @@ class OrderService {
         }
         order.setStatus(target);
         log.info("order.payment.applied orderId={} status={} eventId={}", order.getId(), target, event.eventId());
+    }
+
+    /**
+     * Stores the receipt key. Idempotent: the same key again is a no-op. An unknown order throws, so the SQS
+     * message is not deleted and ends in the DLQ after maxReceiveCount.
+     */
+    @Transactional
+    void attachReceipt(ReceiptReady event) {
+        Order order = get(event.orderId());
+        if (event.receiptKey().equals(order.getReceiptKey())) {
+            log.info("order.receipt.ignored orderId={} receiptKey={} reason=already-stored",
+                    order.getId(), event.receiptKey());
+            return;
+        }
+        if (order.getReceiptKey() != null) {
+            log.warn("order.receipt.replaced orderId={} oldKey={} newKey={}",
+                    order.getId(), order.getReceiptKey(), event.receiptKey());
+        }
+        order.setReceiptKey(event.receiptKey());
+        log.info("order.receipt.stored orderId={} receiptKey={}", order.getId(), event.receiptKey());
     }
 }

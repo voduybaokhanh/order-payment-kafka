@@ -1,4 +1,4 @@
-package com.orderflow.payment;
+package com.orderflow.common.aws;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -27,14 +27,14 @@ import org.testcontainers.images.builder.ImageFromDockerfile;
  *
  * <p>Auth is turned off ({@code --auth off}), so the credentials set below are dummies the SDK merely needs to sign with.
  */
-class AwsEmulatorContainer extends GenericContainer<AwsEmulatorContainer> {
+public class AwsEmulatorContainer extends GenericContainer<AwsEmulatorContainer> {
 
     private static final int PORT = 9297;
     private static final String TRUSTSTORE_IN_CONTAINER = "/home/emulator/.aws/emulator/" + PORT + "/truststore.p12";
 
     private Path truststore;
 
-    AwsEmulatorContainer() {
+    public AwsEmulatorContainer() {
         // Fixed tag and not deleted on exit: the image is 700 MB, so later runs reuse the Docker layer cache.
         super(new ImageFromDockerfile("orderflow-aws-emulator", false)
                 .withDockerfile(Path.of("..", "docker", "aws-emulator", "Dockerfile").toAbsolutePath().normalize()));
@@ -42,7 +42,7 @@ class AwsEmulatorContainer extends GenericContainer<AwsEmulatorContainer> {
         addExposedPort(PORT);
     }
 
-    String endpoint() {
+    public String endpoint() {
         return "https://127.0.0.1:" + getMappedPort(PORT);
     }
 

@@ -43,6 +43,12 @@
         <artifactId>common</artifactId>
         <version>${project.version}</version>
       </dependency>
+      <dependency>
+        <groupId>com.orderflow</groupId>
+        <artifactId>common</artifactId>
+        <version>${project.version}</version>
+        <type>test-jar</type>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 </project>
